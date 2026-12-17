@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft, targeting v0.1 |
 | API | `serving.keelwork.co/v1alpha1`, kind `ModelDeployment` (short name `mdep`, category `keelwork`) |
-| Last updated | 2026-12-16 |
+| Last updated | 2026-12-17 |
 
 ## Summary
 
@@ -27,105 +27,30 @@ A `ModelDeployment` declares "serve this model on these GPUs." The operator turn
 
 ## API
 
-```go
-// ModelDeploymentSpec defines the desired state of a ModelDeployment.
-type ModelDeploymentSpec struct {
-	// model identifies the weights to serve.
-	// +required
-	Model ModelSource `json:"model"`
+The source of truth is [`api/v1alpha1/modeldeployment_types.go`](../api/v1alpha1/modeldeployment_types.go); `kubectl explain modeldeployment.spec` shows the same field docs from a live cluster.
 
-	// replicas is the number of serving pods. Zero scales the model down
-	// without deleting it.
-	// +kubebuilder:default=1
-	// +kubebuilder:validation:Minimum=0
-	// +optional
-	Replicas *int32 `json:"replicas,omitempty"`
+| Field | Type | Default | Validation | Notes |
+|---|---|---|---|---|
+| `spec.model.huggingFace.id` | string | | Required; 1–256 chars; `name` or `org/name` | Hugging Face repository |
+| `spec.model.huggingFace.revision` | string | Default branch | ≤ 256 chars | Pin a commit for reproducibility |
+| `spec.model.huggingFace.tokenSecretRef` | `SecretKeySelector` | | | Same-namespace Secret key; needed for gated models |
+| `spec.replicas` | `*int32` | 1 | ≥ 0 | 0 scales down without deleting |
+| `spec.accelerator.type` | enum | | Required; `nvidia-l4`, `nvidia-tesla-t4`, `nvidia-a100-80gb` | GKE accelerator label value |
+| `spec.accelerator.count` | `int32` | 1 | 1–8 | GPUs per pod; sets tensor parallel size |
+| `spec.engine.image` | string | Pinned vLLM image | ≤ 512 chars | |
+| `spec.engine.maxModelLen` | `*int32` | Model maximum | ≥ 1 | Bounds KV-cache memory |
+| `spec.engine.extraArgs` | `[]string` (atomic) | | ≤ 64 items, each ≤ 1024 chars | Appended after operator flags |
+| `status.observedGeneration` | int64 | | | Generation this status describes |
+| `status.readyReplicas` | int32 | | | Pods ready to serve |
+| `status.endpoint` | string | | | `http://<name>.<namespace>.svc.cluster.local:8000` |
+| `status.conditions` | `[]metav1.Condition` (map by `type`) | | | `Available`, `Progressing`, `Degraded` |
 
-	// accelerator selects the GPU type and how many GPUs each pod gets.
-	// +required
-	Accelerator AcceleratorSpec `json:"accelerator"`
-
-	// engine tunes the vLLM server.
-	// +optional
-	Engine EngineSpec `json:"engine,omitempty"`
-}
-
-// ModelSource is a one-of. v0.1 supports Hugging Face only; a gcs field is
-// added in v0.4 together with a CEL rule requiring exactly one source.
-type ModelSource struct {
-	// +required
-	HuggingFace *HuggingFaceSource `json:"huggingFace"`
-}
-
-type HuggingFaceSource struct {
-	// id is the repository, e.g. "Qwen/Qwen2.5-0.5B-Instruct".
-	// +kubebuilder:validation:MinLength=1
-	// +required
-	ID string `json:"id"`
-
-	// revision pins a branch, tag or commit. Recommended for reproducibility.
-	// +optional
-	Revision string `json:"revision,omitempty"`
-
-	// tokenSecretRef points to a Secret key holding a Hugging Face token,
-	// required for gated models.
-	// +optional
-	TokenSecretRef *corev1.SecretKeySelector `json:"tokenSecretRef,omitempty"`
-}
-
-type AcceleratorSpec struct {
-	// type is the GKE accelerator label value.
-	// +kubebuilder:validation:Enum=nvidia-l4;nvidia-tesla-t4;nvidia-a100-80gb
-	// +required
-	Type string `json:"type"`
-
-	// count is the number of GPUs per pod. It also sets vLLM's tensor
-	// parallel size.
-	// +kubebuilder:validation:Minimum=1
-	// +kubebuilder:default=1
-	// +optional
-	Count int32 `json:"count,omitempty"`
-}
-
-type EngineSpec struct {
-	// image overrides the vLLM image. Defaults to a pinned vllm/vllm-openai tag.
-	// +optional
-	Image string `json:"image,omitempty"`
-
-	// maxModelLen caps the context length, which bounds KV-cache memory.
-	// +kubebuilder:validation:Minimum=1
-	// +optional
-	MaxModelLen *int32 `json:"maxModelLen,omitempty"`
-
-	// extraArgs are appended to the vLLM command line, after operator-managed
-	// flags.
-	// +optional
-	ExtraArgs []string `json:"extraArgs,omitempty"`
-}
-
-// ModelDeploymentStatus defines the observed state of a ModelDeployment.
-type ModelDeploymentStatus struct {
-	// observedGeneration is the spec generation this status describes.
-	// +optional
-	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
-
-	// readyReplicas is the number of pods serving requests.
-	// +optional
-	ReadyReplicas int32 `json:"readyReplicas,omitempty"`
-
-	// endpoint is the in-cluster base URL of the OpenAI-compatible API.
-	// +optional
-	Endpoint string `json:"endpoint,omitempty"`
-
-	// +listType=map
-	// +listMapKey=type
-	// +optional
-	Conditions []metav1.Condition `json:"conditions,omitempty"`
-}
-```
+Printer columns: Model, Accelerator, Desired, Ready, Available, Age; `-o wide` adds GPUs and Endpoint.
 
 ### Design notes
 
+- **Pointers only where zero is meaningful.** `replicas` is `*int32` because 0 is valid: with a plain `int32` and `omitempty`, a Go client would drop an explicit 0 and the API server would default it back to 1. `count` can't be 0, so a plain `int32` is fine, and a Go client sending 0 gets the default of 1. (Raw YAML with `count: 0` is rejected by the minimum.)
+- **Typed enum for accelerators.** `AcceleratorType` carries the enum marker and Go constants, so builders and tests don't use string literals.
 - **One-of sources as a struct of pointers.** Adding `gcs` later is a non-breaking change, and CEL can enforce "exactly one" without a webhook.
 - **`count` drives tensor parallelism.** Users think in GPUs; the operator derives `--tensor-parallel-size`. `extraArgs` can still override it.
 - **Operator flags first, `extraArgs` last.** vLLM takes the last value of a repeated flag, so users can override defaults without the API growing a field for every vLLM option.

@@ -2,21 +2,19 @@
 
 ## Project rules (read first)
 
-These rules come from [ADR 0006](docs/decisions/0006-ai-assisted-development.md) and override anything generic below.
+These rules come from [ADR 0007](docs/decisions/0007-agents-write-all-code.md) and override anything generic below.
 
 ### What this project is
-A small Kubernetes operator that serves LLMs with vLLM on GPUs through a `ModelDeployment` resource (`serving.keelwork.co/v1alpha1`). It is a learning and portfolio project. Read [docs/design.md](docs/design.md) before changing behavior.
+A small Kubernetes operator that serves LLMs with vLLM on GPUs through a `ModelDeployment` resource (`serving.keelwork.co/v1alpha1`). It is a portfolio project aiming for a small, shippable v0.1. Read [docs/design.md](docs/design.md) before changing behavior.
 
-### Human-owned areas: review, don't write
-Unless the task explicitly asks you to write code here, only review and suggest changes in:
-- `api/v1alpha1/*_types.go` (spec and status shape, validation, defaults)
-- `Reconcile` and condition logic in `internal/controller/`
-- The first test of a new kind (first builder table test, first envtest case)
+### What you may change
+Any part of the codebase, including API types, the reconciler, condition logic, tests, CI, packaging and docs. Prefer finishing a working vertical slice over polishing one layer.
 
-When reviewing these, check against the Kubernetes API conventions and controller-runtime idioms, and explain the reason for each suggestion.
-
-### Areas you may change freely
-Further test cases following an existing pattern, CI workflows, Makefile, Helm chart, lint fixes, dependency bumps, samples, printer columns, documentation.
+### Extra care in core areas
+Changes to these get the closest human review, so make them easy to review:
+- `api/v1alpha1/*_types.go`: follow the Kubernetes API conventions. Explain any new pointer/value, `omitempty`/`omitzero`, default or validation choice in the change description. Removing or renaming a field is a breaking change; call it out.
+- `Reconcile` and condition logic in `internal/controller/`: keep reconciliation idempotent, use the condition types and reasons from `docs/design.md`, and cover new behavior with envtest cases.
+- When a choice in these areas isn't obvious, add a short comment saying why, not what.
 
 ### Conventions
 - Builders (`buildDeployment`, `buildService`, ...) are pure functions: no client, no I/O. Keep them separate from the reconciler so they can be unit-tested.
@@ -30,6 +28,7 @@ Further test cases following an existing pattern, CI workflows, Makefile, Helm c
 3. Before finishing: `make lint test` must pass. Run it yourself and report the result.
 4. Update `docs/design.md` if behavior or the API changes. Record decisions that would be expensive to reverse as a new ADR in `docs/decisions/`.
 5. Never merge or push to `main`; a human reviews every diff.
+6. End with a short summary for the reviewer: what changed, why, how it was tested, and anything you were unsure about.
 
 ---
 

@@ -67,6 +67,8 @@ The catch with envtest is that it runs no controllers, scheduler or kubelet. Pod
 
 I want to ship this and other projects quickly, so I'll use coding agents heavily, but not everywhere. The project has to show that I can write controller code, so I write the API types, the reconcile loop and the condition logic myself and use AI to review them. Agents take the rest: further test cases once a pattern exists, the Helm chart, CI, lint fixes and documentation drafts. Every change goes through a branch, `make lint test`, and my review. My rule for any piece of code: could I rewrite it from a blank file in an interview? ([ADR 0006](../decisions/0006-ai-assisted-development.md))
 
+> **Update, December 17:** to ship v0.1 sooner, I relaxed this: agents may now write any code, including the core, behind the same test and review gates. See [ADR 0007](../decisions/0007-agents-write-all-code.md).
+
 ## Next
 
 v0.1: the real API types, pure builders for the Deployment and Service, the reconcile loop, and conditions, starting with the types. The target design is in [design.md](../design.md).

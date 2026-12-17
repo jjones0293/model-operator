@@ -41,21 +41,34 @@ make install
 make run
 ```
 
-In a second terminal, create a resource and watch the controller react. Until v0.1 the spec only has the scaffold's placeholder field:
+In a second terminal, create the sample and watch the controller react:
+
+```bash
+kubectl apply -k config/samples/
+kubectl get keelwork
+kubectl get mdep -o wide          # adds the GPUs and Endpoint columns
+kubectl patch mdep qwen-small --type=merge -p '{"spec":{"replicas":0}}'
+kubectl delete -k config/samples/
+```
+
+Until the reconciler creates workloads, nothing else happens in the cluster; you're checking that the controller sees each event.
+
+To see validation at work, try an invalid spec. The API server rejects it before the controller ever sees it:
 
 ```bash
 kubectl apply -f - <<'EOF'
 apiVersion: serving.keelwork.co/v1alpha1
 kind: ModelDeployment
 metadata:
-  name: smoke
+  name: bad
 spec:
-  foo: bar
+  model:
+    huggingFace:
+      id: Qwen/Qwen2.5-0.5B-Instruct
+  accelerator:
+    type: nvidia-h100
+    count: 0
 EOF
-
-kubectl get keelwork
-kubectl patch mdep smoke --type=merge -p '{"spec":{"foo":"baz"}}'
-kubectl delete mdep smoke
 ```
 
 Each create, update and delete should produce a reconcile log line in the `make run` terminal.
@@ -105,9 +118,6 @@ Your kubeconfig's current context points at a cluster that isn't running. Check 
 **`the server doesn't have a resource type "keelwork"` right after `make install`**
 kubectl's discovery cache predates the CRD. Refresh it with `kubectl api-resources --cached=false` or `rm -rf ~/.kube/cache/discovery`. If it persists, confirm the category is on the server:
 `kubectl get crd modeldeployments.serving.keelwork.co -o jsonpath='{.spec.names.categories}'`.
-
-**The generated sample is rejected**
-`config/samples/serving_v1alpha1_modeldeployment.yaml` has an empty `spec:`, and `spec` is required. Give it at least one field, as in the smoke test above.
 
 **CRD changes don't show up**
 Run `make manifests` before `make install`. Never edit `config/crd/bases/` by hand; it is regenerated from markers.

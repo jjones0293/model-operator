@@ -1,6 +1,6 @@
 # 0006: AI-assisted development
 
-- **Status:** Accepted
+- **Status:** Superseded by [0007](0007-agents-write-all-code.md)
 - **Date:** 2026-12-16
 
 ## Context

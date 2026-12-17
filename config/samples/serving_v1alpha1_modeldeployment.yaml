@@ -4,6 +4,15 @@ metadata:
   labels:
     app.kubernetes.io/name: model-operator
     app.kubernetes.io/managed-by: kustomize
-  name: modeldeployment-sample
+  name: qwen-small
 spec:
-  # TODO(user): Add fields here
+  model:
+    huggingFace:
+      # Small and ungated, so it loads quickly and needs no token.
+      id: Qwen/Qwen2.5-0.5B-Instruct
+  replicas: 1
+  accelerator:
+    type: nvidia-l4
+    count: 1
+  engine:
+    maxModelLen: 4096
