@@ -2,7 +2,7 @@
 
 A Kubernetes operator that serves open-weight LLMs on GPUs with [vLLM](https://github.com/vllm-project/vllm), declared as a single `ModelDeployment` resource.
 
-> **Status: pre-alpha.** The `v1alpha1` API is defined and the CRD installs with validation and defaults, but the reconciler does not create workloads yet. See the [roadmap](#roadmap).
+> **Status: pre-alpha.** The operator creates the Deployment and Service for a `ModelDeployment` and reports status conditions. It has been tested with envtest and kind; GPU end-to-end runs on GKE come in v0.5. See the [roadmap](#roadmap).
 
 ## Why
 
@@ -31,7 +31,7 @@ spec:
     maxModelLen: 4096
 ```
 
-From that, the operator will (as of v0.1):
+From that, the operator will:
 
 - create a **Deployment** running vLLM's OpenAI-compatible server, with GPU scheduling, `/dev/shm`, credentials, and load-tolerant probes filled in;
 - create a **Service** exposing the API on port 8000;
@@ -69,7 +69,7 @@ Details and troubleshooting: [docs/development.md](docs/development.md).
 | Version | Scope | Status |
 |---|---|---|
 | v0.0 | Scaffold, API group, CRD installs, docs | Done |
-| v0.1 | API types and printer columns (done); Deployment and Service builders; reconcile loop; conditions; envtest coverage | In progress |
+| v0.1 | API types, printer columns, builders, reconcile loop, status conditions, envtest coverage | In review |
 | v0.2 | Kubernetes Events, controller metrics | Planned |
 | v0.3 | Autoscaling on vLLM queue depth (`vllm:num_requests_waiting`) | Planned |
 | v0.4 | Model cache (shared volume or GCS FUSE); GCS model source; cold-start time in status | Planned |

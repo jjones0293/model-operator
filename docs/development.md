@@ -51,7 +51,17 @@ kubectl patch mdep qwen-small --type=merge -p '{"spec":{"replicas":0}}'
 kubectl delete -k config/samples/
 ```
 
-Until the reconciler creates workloads, nothing else happens in the cluster; you're checking that the controller sees each event.
+The controller creates a Deployment and a Service. kind has no GPU nodes, so the pod stays `Pending`, which is a quick way to see status reporting work without a GPU:
+
+```bash
+kubectl get deploy,svc,pods -l serving.keelwork.co/model-deployment=qwen-small
+kubectl get mdep qwen-small -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}'
+# Available=False ReplicasNotReady: 0 of 1 replicas available
+# Progressing=True RollingOut: Waiting for the Deployment to roll out
+# Degraded=True Unschedulable: Pod qwen-small-... can't be scheduled: ... didn't match Pod's node affinity/selector ...
+```
+
+Scaling to zero (`replicas: 0` above) should turn `Available` back to `True` with reason `ScaledToZero`, and deleting the ModelDeployment removes the Deployment and Service.
 
 To see validation at work, try an invalid spec. The API server rejects it before the controller ever sees it:
 

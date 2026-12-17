@@ -34,6 +34,31 @@ const (
 	ConditionTypeDegraded = "Degraded"
 )
 
+// Reasons for the Available condition.
+const (
+	ReasonMinimumReplicasAvailable = "MinimumReplicasAvailable"
+	ReasonScaledToZero             = "ScaledToZero"
+	ReasonReplicasNotReady         = "ReplicasNotReady"
+)
+
+// Reasons for the Progressing condition.
+const (
+	ReasonRollingOut               = "RollingOut"
+	ReasonLoadingModel             = "LoadingModel"
+	ReasonRolloutComplete          = "RolloutComplete"
+	ReasonProgressDeadlineExceeded = "ProgressDeadlineExceeded"
+)
+
+// Reasons for the Degraded condition. ReasonProgressDeadlineExceeded is
+// also used here, alongside Progressing=False.
+const (
+	ReasonInsufficientGPUCapacity = "InsufficientGPUCapacity"
+	ReasonUnschedulable           = "Unschedulable"
+	ReasonEngineCrashLooping      = "EngineCrashLooping"
+	ReasonImagePullFailed         = "ImagePullFailed"
+	ReasonAsExpected              = "AsExpected"
+)
+
 // AcceleratorType is a GKE GPU type, as it appears in the
 // cloud.google.com/gke-accelerator node label.
 // +kubebuilder:validation:Enum=nvidia-l4;nvidia-tesla-t4;nvidia-a100-80gb
