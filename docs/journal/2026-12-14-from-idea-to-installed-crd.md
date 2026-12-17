@@ -2,7 +2,7 @@
 
 *Build log #1, December 14–16, 2026*
 
-I've spent years running Kubernetes platforms as an SRE: GKE, Terraform, Argo CD, Helm, observability. I've operated plenty of operators but hadn't written one. This project is where I build that depth, in the domain I'm moving toward: infrastructure for ML.
+I've spent years running Kubernetes platforms as an SRE: GKE, Terraform, Argo CD, Helm, observability. My deployment work was mostly Helm charts, alongside CRD-based tools like Argo CD and Argo Workflows; I'd never written a controller. This project is where I build that depth, in the domain I'm moving toward: infrastructure for ML.
 
 This entry covers the first stretch, from choosing the project to a CRD installed in a local cluster. It's organized as the questions I actually asked, with the answers I landed on.
 
