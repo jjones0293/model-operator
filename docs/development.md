@@ -4,7 +4,7 @@
 
 | Tool | Version | Install |
 |---|---|---|
-| Go | 1.26+ (from `go.mod`) | `brew install go` |
+| Go | 1.26.12+ (the `go` line in `go.mod`); a newer release such as 1.27 also works | `brew install go` |
 | kubectl | recent | `brew install kubectl` |
 | kind | recent | `brew install kind` |
 | kubebuilder | 4.16+ (scaffolded with 4.16.0) | `brew install kubebuilder` |
@@ -88,6 +88,27 @@ make vuln       # govulncheck against dependencies and reachable code
 - Run `make lint test` before every commit. CI (`.github/workflows/`) runs lint, test (with a coverage summary on the run page), e2e and govulncheck on pushes and pull requests; govulncheck also runs weekly.
 - Dependabot (`.github/dependabot.yml`) opens weekly update PRs for Go modules, GitHub Actions and Docker base images. Tools pinned in the Makefile are bumped by hand.
 
+## Keeping Go and dependencies current
+
+| What | Kept current by | When |
+|---|---|---|
+| Go modules, GitHub Actions, Docker base images | Dependabot PRs | Weekly |
+| Go itself (the `go` line in `go.mod`) | By hand | When govulncheck reports a standard-library vulnerability, or a new patch release ships |
+| Tools pinned in the Makefile (`GOLANGCI_LINT_VERSION`, `CONTROLLER_TOOLS_VERSION`, `KUSTOMIZE_VERSION`) | By hand | When they stop supporting your local Go, or a few times a year |
+| envtest and its Kubernetes binaries | Automatically, from the controller-runtime and `k8s.io/api` versions in `go.mod` | With Dependabot's Kubernetes PRs |
+
+CI installs the exact Go version in `go.mod`, so that line decides which standard library gets scanned ([ADR 0008](decisions/0008-go-version-policy.md)). To bump it:
+
+```bash
+go mod edit -go=1.26.<patch>
+GOTOOLCHAIN=go1.26.<patch> make vuln test
+```
+
+Merging Dependabot PRs:
+
+- Merge once checks pass. Major-version bumps of GitHub Actions are usually safe here, but skim the release notes.
+- If a PR conflicts with `main`, comment `@dependabot rebase` (or `@dependabot recreate` after a bad manual merge). Don't use GitHub's **Update branch** button on Dependabot PRs: resolving a `go.mod` conflict by hand can silently downgrade modules that another PR just upgraded.
+
 ## GPU testing on GKE (planned for v0.5)
 
 vLLM can't run in kind on a Mac: there's no GPU, and the image is amd64. Real end-to-end runs use a GKE cluster with an L4 spot node pool that scales to zero between sessions, so idle time costs nothing:
@@ -129,3 +150,13 @@ The manager image build couldn't reach Docker Hub, so no tests ran. Check with `
 **A failed `make test-e2e` leaves its kind cluster behind**
 Cleanup only runs when the tests pass, and kind switched your kubeconfig context to the test cluster. Remove it and switch back:
 `make cleanup-test-e2e && kubectl config use-context kind-kb-dev`.
+
+**`make lint` fails with `could not load export data ... export data version 5 is greater than maximum supported version 4`**
+golangci-lint is older than the Go you have installed and can't read its compiled packages. Raise `GOLANGCI_LINT_VERSION` in the Makefile and `version` in `.custom-gcl.yml` to a release that supports your Go, delete `bin/golangci-lint*`, and rerun. Make won't rebuild while the old binary exists.
+
+**`make vuln` passes locally but fails in CI with `Standard library` / `Found in: ...@go1.26.x`**
+Your machine has a newer Go than `go.mod`, and its standard library already has the fix; CI runs exactly the `go.mod` version. Reproduce CI with `GOTOOLCHAIN=go<version in go.mod> make vuln`, then bump the `go` line to the `Fixed in` version (see [Keeping Go and dependencies current](#keeping-go-and-dependencies-current)).
+
+**`make vuln` reports a vulnerable module**
+Bump each module to its `Fixed in` version by name, then tidy:
+`go get <module>@<fixed version> && go mod tidy`. Avoid `go get -u ./...`: it can move `k8s.io/*` past what controller-runtime supports. Bump OpenTelemetry modules together; they release in lockstep.

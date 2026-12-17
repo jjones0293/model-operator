@@ -21,3 +21,4 @@ Vulnerabilities in vLLM, Kubernetes, or the models the operator deploys belong w
 
 - Dependabot opens weekly update PRs for Go modules, GitHub Actions and Docker base images.
 - `govulncheck` runs in CI on every push and pull request, and weekly on a schedule. Run it locally with `make vuln`.
+- Go itself is pinned to a patch release in `go.mod` and raised by hand when govulncheck reports a standard-library vulnerability ([ADR 0008](docs/decisions/0008-go-version-policy.md)).
