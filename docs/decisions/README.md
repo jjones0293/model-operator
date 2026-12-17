@@ -11,3 +11,4 @@ Short records of decisions that shaped this project: the context, what was decid
 | [0005](0005-test-environments.md) | envtest and kind locally; GKE spot GPUs for real end-to-end runs | Accepted |
 | [0006](0006-ai-assisted-development.md) | AI-assisted development with human-written core logic | Superseded by 0007 |
 | [0007](0007-agents-write-all-code.md) | Coding agents may write all code, behind tests and human review | Accepted |
+| [0008](0008-go-version-policy.md) | Pin a current Go 1.26 patch release in `go.mod`; bump it on standard-library vulnerabilities | Accepted |
