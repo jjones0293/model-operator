@@ -94,25 +94,31 @@ The Deployment and Service take the ModelDeployment's name, so a CEL rule limits
 
 ## Reconcile flow
 
-1. Get the `ModelDeployment`. If it's gone, return; owner references clean up children.
-2. Build the desired Deployment with a pure function, `builders.Deployment(md)` in `internal/builders`, then apply it with `controllerutil.CreateOrUpdate` and `SetControllerReference`.
-3. Do the same for the Service.
-4. Read the Deployment's status. If not all replicas are ready, list the pods by selector and inspect scheduling and container state.
-5. Compute conditions (below), set `observedGeneration`, `readyReplicas` and `endpoint`, and patch the status subresource.
+Implemented in `internal/controller/modeldeployment_controller.go`; status logic is in `status.go`.
+
+1. Get the `ModelDeployment`. If it's gone or being deleted, return: owner references let the garbage collector remove the children, so no finalizer is needed.
+2. Build the desired Deployment with `builders.Deployment(md)` and apply it with `controllerutil.CreateOrUpdate` and `SetControllerReference`:
+   - The selector is set only on creation, because it's immutable.
+   - The pod template is replaced only when `equality.Semantic.DeepDerivative(desired, existing)` is false, that is, when a field the builder sets differs. The API server fills in defaults the builder leaves unset (pull policy, probe timeouts, ...), so a plain overwrite would send an update on every reconcile.
+3. Do the same for the Service, touching only its type, selector, ports and labels. `clusterIP` and the rest belong to the API server.
+4. List the pods by selector, to inspect scheduling and container state.
+5. Compute status (below) with the pure function `updateStatus`, and patch the status subresource only if it changed.
 6. Return without a fixed requeue. Watches drive reconciliation:
 
 ```go
 ctrl.NewControllerManagedBy(mgr).
-	For(&servingv1alpha1.ModelDeployment{}).
+	// Status-only updates, including our own patches, don't trigger a reconcile.
+	For(&servingv1alpha1.ModelDeployment{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 	Owns(&appsv1.Deployment{}).
 	Owns(&corev1.Service{}).
+	// Pods are owned by ReplicaSets, so they're mapped back by label.
 	Watches(&corev1.Pod{}, handler.EnqueueRequestsFromMapFunc(podToModelDeployment)).
 	Complete(r)
 ```
 
-Builders take no client and do no I/O, so their output is unit-testable and the reconcile loop stays short.
+The manager's Pod cache is limited to pods carrying the `serving.keelwork.co/model-deployment` label (`PodCacheSelector`), so the operator doesn't cache every pod in the cluster.
 
-RBAC (via markers): full access to `modeldeployments` and its `status`; create, update, watch on `deployments` and `services`; get, list, watch on `pods`; create and patch on `events`.
+RBAC (via markers): full access to `modeldeployments` and its `status`; full access to `deployments` and `services`; get, list and watch on `pods`.
 
 ## Status and conditions
 
@@ -125,7 +131,12 @@ RBAC (via markers): full access to `modeldeployments` and its `status`; create, 
 Distinguishing capacity problems is the main operational value:
 
 - A pod with `PodScheduled=False`, reason `Unschedulable`, and a message containing `Insufficient nvidia.com/gpu` sets `Degraded=True, reason=InsufficientGPUCapacity`. Other unschedulable messages set `Unschedulable`.
-- On GKE, the cluster autoscaler may be adding a node. The condition message says so when a `TriggeredScaleUp` event exists, and `Progressing` stays `True`, so the state reads as "waiting for capacity," not "broken."
+- On GKE, the cluster autoscaler may be adding a node. The condition message notes that this case can clear on its own, and `Progressing` stays `True`, so the state reads as "waiting for capacity," not "broken." (Checking for the autoscaler's `TriggeredScaleUp` event is a possible refinement.)
+- When several pods have problems, the most actionable one wins: no GPU capacity, then other scheduling failures, then image pulls, then a crash-looping engine, then a stalled rollout.
+- A pod counts as loading the model while its `vllm` container is running but not ready; that sets `Progressing` to `LoadingModel`.
+- `Available` and `Progressing` follow the Deployment's status: available replicas against desired, and whether the rollout for the current generation is complete. A Deployment whose own `Progressing` condition reports `ProgressDeadlineExceeded` sets `Progressing=False` and `Degraded=True` with that reason.
+
+Condition types and reasons are exported constants in `api/v1alpha1`, so clients can match on them.
 
 Each condition's `observedGeneration` is set, so clients can tell a stale status from a current one.
 
@@ -134,7 +145,9 @@ Each condition's `observedGeneration` is set, so clients can tell a stale status
 | Layer | Tooling | Covers |
 |---|---|---|
 | Builders | Table-driven Go unit tests | Every spec field's effect on the Deployment and Service, including defaults and `extraArgs` ordering |
-| Reconciler | envtest (Ginkgo/Gomega) | Children created with owner references; spec changes propagate; conditions change when Deployment and Pod status are patched by hand (envtest runs no pods) |
+| Status logic | Table-driven Go unit tests | Every condition and reason, priority between problems, stable `lastTransitionTime` |
+| Reconciler | envtest (Ginkgo/Gomega) | Children created with owner references; spec changes propagate; no update when nothing changed; conditions change when Deployment and Pod status are written by hand (envtest runs no pods) |
+| API schema | envtest | Defaults, validation markers and CEL rules, including `count: 0` sent as raw YAML |
 | Garbage collection | kind | Deleting the `ModelDeployment` removes children (envtest has no garbage collector) |
 | Deployment of the operator | `make test-e2e` on kind | Image builds, manager starts, metrics endpoint serves |
 | GPU path | GKE, L4 spot pool scaled to zero | Real model load, inference request, cold-start time (v0.5) |
