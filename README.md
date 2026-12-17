@@ -1,136 +1,105 @@
 # model-operator
-// TODO(user): Add simple overview of use/purpose
 
-## Description
-// TODO(user): An in-depth paragraph about your project and overview of use
+A Kubernetes operator that serves open-weight LLMs on GPUs with [vLLM](https://github.com/vllm-project/vllm), declared as a single `ModelDeployment` resource.
 
-## Getting Started
+> **Status: pre-alpha.** The project is scaffolded with kubebuilder and the `ModelDeployment` CRD installs, but the reconciler does not create workloads yet. The API below is the **v0.1 target**, not the current schema. See the [roadmap](#roadmap).
 
-### Prerequisites
-- go version v1.24.6+
-- docker version 17.03+.
-- kubectl version v1.11.3+.
-- Access to a Kubernetes v1.11.3+ cluster.
+## Why
 
-### To Deploy on the cluster
-**Build and push your image to the location specified by `IMG`:**
+Serving a model on Kubernetes takes more than a Deployment. You need GPU node selectors and tolerations, shared memory for the inference engine, startup probes that survive multi-minute model loads, Hugging Face credentials, and a rollout strategy that doesn't assume spare GPUs. When something goes wrong, the most common answer to "why isn't my model serving?" is "there's no GPU capacity," and a stuck Deployment rollout hides that.
 
-```sh
-make docker-build docker-push IMG=<some-registry>/model-operator:tag
+`model-operator` captures those details in one resource and reports problems through standard status conditions, with reasons specific enough to act on.
+
+It is deliberately small. This is a learning and portfolio project focused on getting controller fundamentals right, with a GKE- and cost-aware angle that the general-purpose projects don't emphasize. If you need production inference today, see [Related projects](#related-projects).
+
+## What it will look like (v0.1 target)
+
+```yaml
+apiVersion: serving.keelwork.co/v1alpha1
+kind: ModelDeployment
+metadata:
+  name: qwen-small
+spec:
+  model:
+    huggingFace:
+      id: Qwen/Qwen2.5-0.5B-Instruct
+  replicas: 1
+  accelerator:
+    type: nvidia-l4
+    count: 1
+  engine:
+    maxModelLen: 4096
 ```
 
-**NOTE:** This image ought to be published in the personal registry you specified.
-And it is required to have access to pull the image from the working environment.
-Make sure you have the proper permission to the registry if the above commands don’t work.
+From that, the operator will:
 
-**Install the CRDs into the cluster:**
+- create a **Deployment** running vLLM's OpenAI-compatible server, with GPU scheduling, `/dev/shm`, credentials, and load-tolerant probes filled in;
+- create a **Service** exposing the API on port 8000;
+- report **`Available`**, **`Progressing`** and **`Degraded`** conditions, including a distinct `InsufficientGPUCapacity` reason when pods can't be scheduled onto a GPU.
 
-```sh
-make install
+`kubectl get mdep` (short name) and `kubectl get keelwork` (category) list resources today; printer columns for model, accelerator, readiness and availability are planned for v0.2.
+
+The full design is in [docs/design.md](docs/design.md).
+
+## Quick start (development)
+
+Requirements: Go 1.26+ (see `go.mod`), a Docker-compatible runtime, kind, kubectl and kubebuilder. Step-by-step macOS setup is in [docs/development.md](docs/development.md).
+
+```bash
+kind create cluster --name kb-dev   # also switches your kubeconfig context
+make install                        # generate and install the CRD
+make run                            # run the controller against the current context
+kubectl get keelwork                # in another terminal
 ```
 
-**Deploy the Manager to the cluster with the image specified by `IMG`:**
+## Testing
 
-```sh
-make deploy IMG=<some-registry>/model-operator:tag
-```
+| Level | Command | What it exercises | Needs |
+|---|---|---|---|
+| Unit + integration | `make test` | Builders and reconcile logic against a real API server and etcd (envtest) | Nothing running |
+| Local smoke test | `make run` + `kubectl apply` | The controller against a live cluster | kind |
+| End to end | `make test-e2e` | Image build, in-cluster deploy, manager health and metrics | Docker (creates its own kind cluster) |
+| Vulnerability scan | `make vuln` | Known vulnerabilities in dependencies and reachable code (govulncheck) | Network access |
+| GPU end to end | planned for v0.5 | Real model load and inference | GKE with an L4 spot node pool |
 
-> **NOTE**: If you encounter RBAC errors, you may need to grant yourself cluster-admin
-privileges or be logged in as admin.
+Details and troubleshooting: [docs/development.md](docs/development.md).
 
-**Create instances of your solution**
-You can apply the samples (examples) from the config/sample:
+## Roadmap
 
-```sh
-kubectl apply -k config/samples/
-```
+| Version | Scope | Status |
+|---|---|---|
+| v0.0 | Scaffold, API group, CRD installs, docs | Done |
+| v0.1 | API types; Deployment and Service builders; reconcile loop; conditions; envtest coverage | Next |
+| v0.2 | Printer columns, Kubernetes Events, controller metrics | Planned |
+| v0.3 | Autoscaling on vLLM queue depth (`vllm:num_requests_waiting`) | Planned |
+| v0.4 | Model cache (shared volume or GCS FUSE); GCS model source; cold-start time in status | Planned |
+| v0.5 | Helm chart, end-to-end CI, GPU load test with latency, throughput and cost per 1K tokens | Planned |
 
->**NOTE**: Ensure that the samples has default values to test it out.
+## Related projects
 
-### To Uninstall
-**Delete the instances (CRs) from the cluster:**
+Several mature projects already serve models on Kubernetes. They are the right choice for production, and reference points for this one:
 
-```sh
-kubectl delete -k config/samples/
-```
+- [KubeAI](https://github.com/kubeai-project/kubeai): an inference operator with a `Model` CRD, prefix-aware routing and built-in autoscaling. The closest in shape to this project.
+- [KServe](https://github.com/kserve/kserve): the long-standing general model-serving platform.
+- [KAITO](https://github.com/kaito-project/kaito): a `Workspace` CRD for inference, fine-tuning and RAG, built on vLLM.
+- [vLLM production-stack](https://github.com/vllm-project/production-stack): vLLM's own operator and Helm charts, with runtime, router and cache CRDs.
+- [NVIDIA Dynamo](https://docs.nvidia.com/dynamo/): an operator for multi-component inference graphs.
+- [llm-d](https://github.com/llm-d/llm-d): distributed inference with KV-cache-aware routing and prefill/decode disaggregation; a layer above single-model operators.
 
-**Delete the APIs(CRDs) from the cluster:**
+What's different here: a small, readable codebase; status that explains GPU scheduling failures; and a focus on GKE and serving cost. Why build it anyway is recorded in [ADR 0001](docs/decisions/0001-build-a-minimal-operator.md).
 
-```sh
-make uninstall
-```
+## Documentation
 
-**UnDeploy the controller from the cluster:**
+- [Design](docs/design.md): API, managed objects, reconcile flow, conditions, testing strategy
+- [Development](docs/development.md): setup, inner loop, tests, troubleshooting
+- [Decision records](docs/decisions/): why the project is shaped the way it is
+- [Build log](docs/journal/): the questions and answers behind each stage
+- [Contributing](CONTRIBUTING.md) and [Security policy](SECURITY.md)
 
-```sh
-make undeploy
-```
+## How this project is built
 
-## Project Distribution
-
-Following the options to release and provide this solution to the users.
-
-### By providing a bundle with all YAML files
-
-1. Build the installer for the image built and published in the registry:
-
-```sh
-make build-installer IMG=<some-registry>/model-operator:tag
-```
-
-**NOTE:** The makefile target mentioned above generates an 'install.yaml'
-file in the dist directory. This file contains all the resources built
-with Kustomize, which are necessary to install this project without its
-dependencies.
-
-2. Using the installer
-
-Users can just run 'kubectl apply -f <URL for YAML BUNDLE>' to install
-the project, i.e.:
-
-```sh
-kubectl apply -f https://raw.githubusercontent.com/<org>/model-operator/<tag or branch>/dist/install.yaml
-```
-
-### By providing a Helm Chart
-
-1. Build the chart using the optional helm plugin
-
-```sh
-kubebuilder edit --plugins=helm/v2-alpha
-```
-
-2. See that a chart was generated under 'dist/chart', and users
-can obtain this solution from there.
-
-**NOTE:** If you change the project, you need to update the Helm Chart
-using the same command above to sync the latest changes. Furthermore,
-if you create webhooks, you need to use the above command with
-the '--force' flag and manually ensure that any custom configuration
-previously added to 'dist/chart/values.yaml' or 'dist/chart/manager/manager.yaml'
-is manually re-applied afterwards.
-
-## Contributing
-// TODO(user): Add detailed information on how you would like others to contribute to this project
-
-**NOTE:** Run `make help` for more information on all potential `make` targets
-
-More information can be found via the [Kubebuilder Documentation](https://book.kubebuilder.io/introduction.html)
+This project is AI-assisted. Boilerplate, CI, packaging and documentation drafts are delegated to coding agents. The API types, reconcile logic and status handling are written by hand and reviewed with AI. Every change passes `make lint test` and human review. The policy and its reasoning are in [ADR 0006](docs/decisions/0006-ai-assisted-development.md); agent instructions are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-Copyright 2026.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-
-# model-operator
+[Apache License 2.0](LICENSE).

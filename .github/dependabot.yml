@@ -1,0 +1,32 @@
+# Weekly dependency update PRs. Tools pinned in the Makefile (controller-gen,
+# kustomize, setup-envtest, golangci-lint) are not covered; bump those by hand.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # Kubernetes libraries must move together: controller-runtime pins a
+      # matching k8s.io minor version.
+      kubernetes:
+        patterns:
+          - "k8s.io/*"
+          - "sigs.k8s.io/*"
+      testing:
+        patterns:
+          - "github.com/onsi/*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
