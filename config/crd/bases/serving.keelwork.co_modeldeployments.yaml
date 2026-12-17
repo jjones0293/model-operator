@@ -169,6 +169,9 @@ spec:
                         - key
                         type: object
                         x-kubernetes-map-type: atomic
+                        x-kubernetes-validations:
+                        - message: tokenSecretRef.name must be set
+                          rule: has(self.name) && size(self.name) > 0
                     required:
                     - id
                     type: object
@@ -180,9 +183,6 @@ spec:
                 description: |-
                   replicas is the number of serving pods. Set it to 0 to scale the model
                   down without deleting it. Defaults to 1.
-
-                  This is a pointer so that an explicit 0 survives serialization: with a
-                  plain int32 and omitempty, 0 would be dropped and defaulted back to 1.
                 format: int32
                 minimum: 0
                 type: integer

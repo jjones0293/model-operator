@@ -54,13 +54,10 @@ type ModelDeploymentSpec struct {
 
 	// replicas is the number of serving pods. Set it to 0 to scale the model
 	// down without deleting it. Defaults to 1.
-	//
-	// This is a pointer so that an explicit 0 survives serialization: with a
-	// plain int32 and omitempty, 0 would be dropped and defaulted back to 1.
 	// +kubebuilder:default=1
 	// +kubebuilder:validation:Minimum=0
 	// +optional
-	Replicas *int32 `json:"replicas,omitempty"`
+	Replicas *int32 `json:"replicas,omitempty"` // pointer: an explicit 0 must survive omitempty, or it defaults back to 1
 
 	// accelerator selects the GPU type and how many GPUs each pod gets.
 	// +required
@@ -98,6 +95,7 @@ type HuggingFaceSource struct {
 
 	// tokenSecretRef selects a key in a Secret in the same namespace that
 	// holds a Hugging Face access token. Required for gated models.
+	// +kubebuilder:validation:XValidation:rule="has(self.name) && size(self.name) > 0",message="tokenSecretRef.name must be set"
 	// +optional
 	TokenSecretRef *corev1.SecretKeySelector `json:"tokenSecretRef,omitempty"`
 }
