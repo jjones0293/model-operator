@@ -174,7 +174,7 @@ func podSpec(md *servingv1alpha1.ModelDeployment) corev1.PodSpec {
 				},
 			},
 			{
-				// Per-pod download cache, replaced by a shared cache in v0.4.
+				// Per-pod download cache; a shared cache is future work.
 				Name:         modelCacheVolume,
 				VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}},
 			},

@@ -2,7 +2,7 @@
 
 A Kubernetes operator that serves open-weight LLMs on GPUs with [vLLM](https://github.com/vllm-project/vllm), declared as a single `ModelDeployment` resource.
 
-> **Status: pre-alpha.** The operator creates the Deployment and Service for a `ModelDeployment` and reports status conditions. It has been tested with envtest and kind; GPU end-to-end runs on GKE come in v0.5. See the [roadmap](#roadmap).
+> **Status: pre-alpha.** The operator creates the Deployment and Service for a `ModelDeployment` and reports status conditions. It has been tested with envtest and kind; a GPU benchmark on GKE is next. See the [roadmap](#roadmap).
 
 ## Why
 
@@ -60,7 +60,7 @@ kubectl get keelwork                # in another terminal
 | Local smoke test | `make run` + `kubectl apply` | The controller against a live cluster | kind |
 | End to end | `make test-e2e` | Image build, in-cluster deploy, manager health and metrics | Docker (creates its own kind cluster) |
 | Vulnerability scan | `make vuln` | Known vulnerabilities in dependencies and reachable code (govulncheck) | Network access |
-| GPU end to end | planned for v0.5 | Real model load and inference | GKE with an L4 spot node pool |
+| GPU benchmark | planned after v0.1.0 | Real model load and inference | GKE with an L4 spot node pool |
 
 Details and troubleshooting: [docs/development.md](docs/development.md).
 
@@ -69,11 +69,18 @@ Details and troubleshooting: [docs/development.md](docs/development.md).
 | Version | Scope | Status |
 |---|---|---|
 | v0.0 | Scaffold, API group, CRD installs, docs | Done |
-| v0.1 | API types, printer columns, builders, reconcile loop, status conditions, envtest coverage | In review |
-| v0.2 | Kubernetes Events, controller metrics | Planned |
-| v0.3 | Autoscaling on vLLM queue depth (`vllm:num_requests_waiting`) | Planned |
-| v0.4 | Model cache (shared volume or GCS FUSE); GCS model source; cold-start time in status | Planned |
-| v0.5 | Helm chart, end-to-end CI, GPU load test with latency, throughput and cost per 1K tokens | Planned |
+| v0.1.0 | API types, builders, reconcile loop, status conditions, envtest coverage; tagged release with an image on GHCR | In progress |
+| After v0.1.0 | GPU benchmark on GKE: cold start, latency, throughput and cost per 1K tokens on an L4, written up in the build log | Next |
+
+After the benchmark, active work moves to contributing to an upstream model-serving project; this repository stays maintained (dependency and Go security updates) but isn't adding features. See [ADR 0009](docs/decisions/0009-ship-v0.1-then-contribute-upstream.md).
+
+**Future work, not scheduled:**
+
+- Kubernetes Events and controller metrics.
+- Autoscaling on vLLM queue depth (`vllm:num_requests_waiting`).
+- A shared model cache (ReadWriteMany volume or GCS FUSE), a GCS model source, and cold-start time in status.
+- A Helm chart.
+- Clusters other than GKE (node selector and toleration overrides).
 
 ## Related projects
 
@@ -94,6 +101,7 @@ What's different here: a small, readable codebase; status that explains GPU sche
 - [Development](docs/development.md): setup, inner loop, tests, troubleshooting
 - [Decision records](docs/decisions/): why the project is shaped the way it is
 - [Build log](docs/journal/): the questions and answers behind each stage
+- [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md) and [Security policy](SECURITY.md)
 
 ## How this project is built
