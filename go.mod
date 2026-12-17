@@ -1,6 +1,6 @@
 module github.com/jjones0293/model-operator
 
-go 1.26.7
+go 1.26.12
 
 require (
 	github.com/onsi/ginkgo/v2 v2.37.0
