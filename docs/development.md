@@ -119,7 +119,7 @@ Merging Dependabot PRs:
 - Merge once checks pass. Major-version bumps of GitHub Actions are usually safe here, but skim the release notes.
 - If a PR conflicts with `main`, comment `@dependabot rebase` (or `@dependabot recreate` after a bad manual merge). Don't use GitHub's **Update branch** button on Dependabot PRs: resolving a `go.mod` conflict by hand can silently downgrade modules that another PR just upgraded.
 
-## GPU testing on GKE (planned for v0.5)
+## GPU testing on GKE (benchmark planned after v0.1.0)
 
 vLLM can't run in kind on a Mac: there's no GPU, and the image is amd64. Real end-to-end runs use a GKE cluster with an L4 spot node pool that scales to zero between sessions, so idle time costs nothing:
 

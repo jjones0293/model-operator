@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft, targeting v0.1 |
+| Status | Implemented in v0.1 |
 | API | `serving.keelwork.co/v1alpha1`, kind `ModelDeployment` (short name `mdep`, category `keelwork`) |
 | Last updated | 2026-12-17 |
 
@@ -19,7 +19,7 @@ A `ModelDeployment` declares "serve this model on these GPUs." The operator turn
 
 ## Non-goals (v0.1)
 
-- Autoscaling (v0.3), model caching and GCS sources (v0.4).
+- Autoscaling, model caching and GCS sources (future work; see the README roadmap).
 - Multiple inference engines. vLLM only; the API leaves room for more.
 - Multi-node tensor or pipeline parallelism. One pod uses the GPUs of one node.
 - Request routing, LoRA adapters, KV-cache-aware load balancing. Projects such as KubeAI and llm-d do this well.
@@ -54,7 +54,7 @@ Printer columns: Model, Accelerator, Desired, Ready, Available, Age; `-o wide` a
 - **One-of sources as a struct of pointers.** Adding `gcs` later is a non-breaking change, and CEL can enforce "exactly one" without a webhook.
 - **`count` drives tensor parallelism.** Users think in GPUs; the operator derives `--tensor-parallel-size`. `extraArgs` can still override it.
 - **Operator flags first, `extraArgs` last.** vLLM takes the last value of a repeated flag, so users can override defaults without the API growing a field for every vLLM option.
-- **Accelerator as an enum of GKE labels.** It keeps v0.1 honest about being GKE-first. Other clouds would need a node-selector override, which is a v0.2+ question.
+- **Accelerator as an enum of GKE labels.** It keeps v0.1 honest about being GKE-first. Other clouds would need a node-selector override, which is future work.
 
 ## Managed objects
 
@@ -80,7 +80,7 @@ serving.keelwork.co/model-deployment: <modeldeployment-name>
 | `HF_HOME` env | `/root/.cache/huggingface` | Points downloads at the cache volume |
 | `HF_TOKEN` env | From `tokenSecretRef` | Gated model downloads |
 | `/dev/shm` | `emptyDir` with `medium: Memory` | vLLM needs more shared memory than the container default |
-| Model cache | `emptyDir` at `/root/.cache/huggingface` | Replaced by a persistent cache in v0.4 |
+| Model cache | `emptyDir` at `/root/.cache/huggingface` | Per pod; a shared cache is future work |
 | Startup probe | `GET /health`, every 10s, failure threshold 180 (30 min) | Model loads take minutes; without this, liveness kills the pod mid-load |
 | Readiness and liveness probes | `GET /health` | Active once startup succeeds |
 | Strategy | `RollingUpdate`, `maxSurge: 0`, `maxUnavailable: 1` | A surge pod needs a spare GPU, which usually doesn't exist |
@@ -150,11 +150,11 @@ Each condition's `observedGeneration` is set, so clients can tell a stale status
 | API schema | envtest | Defaults, validation markers and CEL rules, including `count: 0` sent as raw YAML |
 | Garbage collection | kind | Deleting the `ModelDeployment` removes children (envtest has no garbage collector) |
 | Deployment of the operator | `make test-e2e` on kind | Image builds, manager starts, metrics endpoint serves |
-| GPU path | GKE, L4 spot pool scaled to zero | Real model load, inference request, cold-start time (v0.5) |
+| GPU path | GKE, L4 spot pool scaled to zero | Real model load, inference requests, cold start, latency and throughput (benchmark after v0.1.0) |
 
 ## Open questions
 
 - **Pinned vLLM version policy.** Bump manually per release, or track a tested range?
 - **Non-GKE clusters.** Add `nodeSelector` and `tolerations` overrides, or an accelerator-profile CRD?
-- **Cache design (v0.4).** Shared ReadWriteMany volume, GCS FUSE, or node-local pre-pull via DaemonSet. Measure cold start for each before choosing.
-- **Autoscaling owner (v0.3).** Manage an HPA with the Prometheus adapter, or a KEDA `ScaledObject`? The operator must own whichever it creates and stop fighting it over `replicas`.
+- **Cache design (future work).** Shared ReadWriteMany volume, GCS FUSE, or node-local pre-pull via DaemonSet. Measure cold start for each before choosing.
+- **Autoscaling owner (future work).** Manage an HPA with the Prometheus adapter, or a KEDA `ScaledObject`? The operator must own whichever it creates and stop fighting it over `replicas`.
