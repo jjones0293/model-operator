@@ -42,7 +42,7 @@ The source of truth is [`api/v1alpha1/modeldeployment_types.go`](../api/v1alpha1
 | `spec.engine.extraArgs` | `[]string` (atomic) | | ≤ 64 items, each ≤ 1024 chars | Appended after operator flags |
 | `status.observedGeneration` | int64 | | | Generation this status describes |
 | `status.readyReplicas` | int32 | | | Pods ready to serve |
-| `status.endpoint` | string | | | `http://<name>.<namespace>.svc.cluster.local:8000` |
+| `status.endpoint` | string | | | `http://<name>.<namespace>.svc:8000` |
 | `status.conditions` | `[]metav1.Condition` (map by `type`) | | | `Available`, `Progressing`, `Degraded` |
 
 Printer columns: Model, Accelerator, Desired, Ready, Available, Age; `-o wide` adds GPUs and Endpoint.
@@ -74,7 +74,10 @@ serving.keelwork.co/model-deployment: <modeldeployment-name>
 | `nodeSelector` | `cloud.google.com/gke-accelerator: <type>` | Lands on the requested GPU type |
 | Toleration | `nvidia.com/gpu` `Exists` `NoSchedule` | GKE taints GPU node pools |
 | `resources.limits` | `nvidia.com/gpu: <count>` | Device-plugin allocation |
-| Args | `--model`, `--revision`, `--max-model-len`, `--tensor-parallel-size`, `--port=8000`, then `extraArgs` | See design notes |
+| Image | `spec.engine.image`, else `vllm/vllm-openai:v0.28.0` | Pinned, so upgrades are deliberate |
+| Command | `vllm serve` | Set explicitly so a change to the image's entrypoint can't break pods |
+| Args | Model ID, `--host=0.0.0.0`, `--port=8000`, `--tensor-parallel-size`, `--revision`, `--max-model-len`, then `extraArgs` | See design notes |
+| `HF_HOME` env | `/root/.cache/huggingface` | Points downloads at the cache volume |
 | `HF_TOKEN` env | From `tokenSecretRef` | Gated model downloads |
 | `/dev/shm` | `emptyDir` with `medium: Memory` | vLLM needs more shared memory than the container default |
 | Model cache | `emptyDir` at `/root/.cache/huggingface` | Replaced by a persistent cache in v0.4 |
@@ -85,12 +88,14 @@ serving.keelwork.co/model-deployment: <modeldeployment-name>
 
 ### Service
 
-`ClusterIP`, port 8000 to the container's `http` port. `status.endpoint` is `http://<name>.<namespace>.svc.cluster.local:8000`.
+`ClusterIP`, port 8000 to the container's `http` port. `status.endpoint` is `http://<name>.<namespace>.svc:8000`; the short form works in clusters with a custom DNS domain.
+
+The Deployment and Service take the ModelDeployment's name, so a CEL rule limits `metadata.name` to 63 characters, the Service name limit.
 
 ## Reconcile flow
 
 1. Get the `ModelDeployment`. If it's gone, return; owner references clean up children.
-2. Build the desired Deployment with a pure function, `buildDeployment(md)`, then apply it with `controllerutil.CreateOrUpdate` and `SetControllerReference`.
+2. Build the desired Deployment with a pure function, `builders.Deployment(md)` in `internal/builders`, then apply it with `controllerutil.CreateOrUpdate` and `SetControllerReference`.
 3. Do the same for the Service.
 4. Read the Deployment's status. If not all replicas are ready, list the pods by selector and inspect scheduling and container state.
 5. Compute conditions (below), set `observedGeneration`, `readyReplicas` and `endpoint`, and patch the status subresource.

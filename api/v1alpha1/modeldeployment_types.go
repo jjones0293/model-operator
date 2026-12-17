@@ -152,7 +152,7 @@ type ModelDeploymentStatus struct {
 	ReadyReplicas int32 `json:"readyReplicas,omitempty"`
 
 	// endpoint is the in-cluster base URL of the OpenAI-compatible API, for
-	// example http://qwen-small.default.svc.cluster.local:8000.
+	// example http://qwen-small.default.svc:8000.
 	// +optional
 	Endpoint string `json:"endpoint,omitempty"`
 
@@ -171,6 +171,7 @@ type ModelDeploymentStatus struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=mdep,categories=keelwork
+// +kubebuilder:validation:XValidation:rule="size(self.metadata.name) <= 63",message="metadata.name must be at most 63 characters, because it is also the Service name"
 // +kubebuilder:printcolumn:name="Model",type=string,JSONPath=`.spec.model.huggingFace.id`
 // +kubebuilder:printcolumn:name="Accelerator",type=string,JSONPath=`.spec.accelerator.type`
 // +kubebuilder:printcolumn:name="GPUs",type=integer,JSONPath=`.spec.accelerator.count`,priority=1

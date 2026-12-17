@@ -262,7 +262,7 @@ spec:
               endpoint:
                 description: |-
                   endpoint is the in-cluster base URL of the OpenAI-compatible API, for
-                  example http://qwen-small.default.svc.cluster.local:8000.
+                  example http://qwen-small.default.svc:8000.
                 type: string
               observedGeneration:
                 description: |-
@@ -279,6 +279,10 @@ spec:
         required:
         - spec
         type: object
+        x-kubernetes-validations:
+        - message: metadata.name must be at most 63 characters, because it is also
+            the Service name
+          rule: size(self.metadata.name) <= 63
     served: true
     storage: true
     subresources:

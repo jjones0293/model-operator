@@ -17,7 +17,7 @@ Changes to these get the closest human review, so make them easy to review:
 - When a choice in these areas isn't obvious, add a short comment saying why, not what.
 
 ### Conventions
-- Builders (`buildDeployment`, `buildService`, ...) are pure functions: no client, no I/O. Keep them separate from the reconciler so they can be unit-tested.
+- Builders live in `internal/builders` (`builders.Deployment`, `builders.Service`, ...) and are pure functions: no client, no I/O. Keep them separate from the reconciler so they can be unit-tested with plain Go table tests.
 - Status uses `metav1.Condition` with the types and reasons listed in `docs/design.md`. Add a reason there before using it in code.
 - Tests: table-driven Go tests for builders; Ginkgo/Gomega envtest for the reconciler. envtest runs no pods or garbage collector, so patch Deployment and Pod status by hand.
 - No new dependencies without saying why in the change description.
