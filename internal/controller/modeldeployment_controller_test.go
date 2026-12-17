@@ -54,7 +54,12 @@ var _ = Describe("ModelDeployment Controller", func() {
 						Name:      resourceName,
 						Namespace: resourceNamespace,
 					},
-					// TODO(user): Specify other spec details if needed.
+					Spec: servingv1alpha1.ModelDeploymentSpec{
+						Model: servingv1alpha1.ModelSource{
+							HuggingFace: &servingv1alpha1.HuggingFaceSource{ID: "Qwen/Qwen2.5-0.5B-Instruct"},
+						},
+						Accelerator: servingv1alpha1.AcceleratorSpec{Type: servingv1alpha1.AcceleratorNvidiaL4},
+					},
 				}
 				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
 			}

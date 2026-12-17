@@ -2,7 +2,7 @@
 
 A Kubernetes operator that serves open-weight LLMs on GPUs with [vLLM](https://github.com/vllm-project/vllm), declared as a single `ModelDeployment` resource.
 
-> **Status: pre-alpha.** The project is scaffolded with kubebuilder and the `ModelDeployment` CRD installs, but the reconciler does not create workloads yet. The API below is the **v0.1 target**, not the current schema. See the [roadmap](#roadmap).
+> **Status: pre-alpha.** The `v1alpha1` API is defined and the CRD installs with validation and defaults, but the reconciler does not create workloads yet. See the [roadmap](#roadmap).
 
 ## Why
 
@@ -12,7 +12,7 @@ Serving a model on Kubernetes takes more than a Deployment. You need GPU node se
 
 It is deliberately small. This is a learning and portfolio project focused on getting controller fundamentals right, with a GKE- and cost-aware angle that the general-purpose projects don't emphasize. If you need production inference today, see [Related projects](#related-projects).
 
-## What it will look like (v0.1 target)
+## What it looks like
 
 ```yaml
 apiVersion: serving.keelwork.co/v1alpha1
@@ -31,13 +31,13 @@ spec:
     maxModelLen: 4096
 ```
 
-From that, the operator will:
+From that, the operator will (as of v0.1):
 
 - create a **Deployment** running vLLM's OpenAI-compatible server, with GPU scheduling, `/dev/shm`, credentials, and load-tolerant probes filled in;
 - create a **Service** exposing the API on port 8000;
 - report **`Available`**, **`Progressing`** and **`Degraded`** conditions, including a distinct `InsufficientGPUCapacity` reason when pods can't be scheduled onto a GPU.
 
-`kubectl get mdep` (short name) and `kubectl get keelwork` (category) list resources today; printer columns for model, accelerator, readiness and availability are planned for v0.2.
+`kubectl get mdep` (short name) and `kubectl get keelwork` (category) list resources with model, accelerator, desired and ready replicas, and availability; `-o wide` adds GPU count and endpoint.
 
 The full design is in [docs/design.md](docs/design.md).
 
@@ -69,8 +69,8 @@ Details and troubleshooting: [docs/development.md](docs/development.md).
 | Version | Scope | Status |
 |---|---|---|
 | v0.0 | Scaffold, API group, CRD installs, docs | Done |
-| v0.1 | API types; Deployment and Service builders; reconcile loop; conditions; envtest coverage | Next |
-| v0.2 | Printer columns, Kubernetes Events, controller metrics | Planned |
+| v0.1 | API types and printer columns (done); Deployment and Service builders; reconcile loop; conditions; envtest coverage | In progress |
+| v0.2 | Kubernetes Events, controller metrics | Planned |
 | v0.3 | Autoscaling on vLLM queue depth (`vllm:num_requests_waiting`) | Planned |
 | v0.4 | Model cache (shared volume or GCS FUSE); GCS model source; cold-start time in status | Planned |
 | v0.5 | Helm chart, end-to-end CI, GPU load test with latency, throughput and cost per 1K tokens | Planned |
@@ -98,7 +98,7 @@ What's different here: a small, readable codebase; status that explains GPU sche
 
 ## How this project is built
 
-This project is AI-assisted. Boilerplate, CI, packaging and documentation drafts are delegated to coding agents. The API types, reconcile logic and status handling are written by hand and reviewed with AI. Every change passes `make lint test` and human review. The policy and its reasoning are in [ADR 0006](docs/decisions/0006-ai-assisted-development.md); agent instructions are in [AGENTS.md](AGENTS.md).
+This project is AI-assisted: coding agents write much of the code, working from the design doc. Every change is a small branch that passes `make lint test` and human review before merge, and the core API and reconciler get the closest review. The policy and its history are in [ADR 0007](docs/decisions/0007-agents-write-all-code.md); agent instructions are in [AGENTS.md](AGENTS.md).
 
 ## License
 

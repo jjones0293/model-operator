@@ -44,7 +44,7 @@ two cases get different reasons.
 
 ## AI-assisted contributions
 
-AI tools are fine to use. You're responsible for every line you submit: understand it, test it, and be ready to explain it in review. See [ADR 0006](docs/decisions/0006-ai-assisted-development.md) for how this project uses them.
+AI tools are fine to use. You're responsible for every line you submit: understand it, test it, and be ready to explain it in review. See [ADR 0007](docs/decisions/0007-agents-write-all-code.md) for how this project uses them.
 
 ## Reporting security issues
 

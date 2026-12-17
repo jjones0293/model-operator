@@ -18,10 +18,39 @@ spec:
     singular: modeldeployment
   scope: Namespaced
   versions:
-  - name: v1alpha1
+  - additionalPrinterColumns:
+    - jsonPath: .spec.model.huggingFace.id
+      name: Model
+      type: string
+    - jsonPath: .spec.accelerator.type
+      name: Accelerator
+      type: string
+    - jsonPath: .spec.accelerator.count
+      name: GPUs
+      priority: 1
+      type: integer
+    - jsonPath: .spec.replicas
+      name: Desired
+      type: integer
+    - jsonPath: .status.readyReplicas
+      name: Ready
+      type: integer
+    - jsonPath: .status.conditions[?(@.type=="Available")].status
+      name: Available
+      type: string
+    - jsonPath: .status.endpoint
+      name: Endpoint
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: ModelDeployment is the Schema for the modeldeployments API
+        description: |-
+          ModelDeployment serves a model with vLLM on GPU nodes. The operator creates
+          a Deployment and a Service for it and reports progress in status.conditions.
         properties:
           apiVersion:
             description: |-
@@ -43,23 +72,133 @@ spec:
           spec:
             description: spec defines the desired state of ModelDeployment
             properties:
-              foo:
-                description: foo is an example field of ModelDeployment. Edit modeldeployment_types.go
-                  to remove/update
-                type: string
+              accelerator:
+                description: accelerator selects the GPU type and how many GPUs each
+                  pod gets.
+                properties:
+                  count:
+                    default: 1
+                    description: |-
+                      count is the number of GPUs per pod, all on one node. It also sets
+                      vLLM's tensor parallel size. Defaults to 1.
+                    format: int32
+                    maximum: 8
+                    minimum: 1
+                    type: integer
+                  type:
+                    description: type is the GKE accelerator type.
+                    enum:
+                    - nvidia-l4
+                    - nvidia-tesla-t4
+                    - nvidia-a100-80gb
+                    type: string
+                required:
+                - type
+                type: object
+              engine:
+                description: engine tunes the vLLM server.
+                properties:
+                  extraArgs:
+                    description: |-
+                      extraArgs are appended to the vLLM command line after the flags the
+                      operator sets. vLLM uses the last value of a repeated flag, so these
+                      can override operator defaults.
+                    items:
+                      maxLength: 1024
+                      type: string
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-type: atomic
+                  image:
+                    description: |-
+                      image overrides the vLLM container image. When empty, the operator uses
+                      its pinned default.
+                    maxLength: 512
+                    type: string
+                  maxModelLen:
+                    description: |-
+                      maxModelLen caps the context length in tokens, which bounds KV-cache
+                      memory. When unset, vLLM uses the model's maximum.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                type: object
+              model:
+                description: model identifies the weights to serve.
+                properties:
+                  huggingFace:
+                    description: huggingFace downloads the model from the Hugging
+                      Face Hub.
+                    properties:
+                      id:
+                        description: id is the repository, for example "Qwen/Qwen2.5-0.5B-Instruct".
+                        maxLength: 256
+                        minLength: 1
+                        pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?$
+                        type: string
+                      revision:
+                        description: |-
+                          revision pins a branch, tag or commit hash. Pinning a commit makes
+                          deployments reproducible; when empty, the repository's default branch
+                          is used.
+                        maxLength: 256
+                        type: string
+                      tokenSecretRef:
+                        description: |-
+                          tokenSecretRef selects a key in a Secret in the same namespace that
+                          holds a Hugging Face access token. Required for gated models.
+                        properties:
+                          key:
+                            description: The key of the secret to select from.  Must
+                              be a valid secret key.
+                            type: string
+                          name:
+                            default: ""
+                            description: |-
+                              Name of the referent.
+                              This field is effectively required, but due to backwards compatibility is
+                              allowed to be empty. Instances of this type with an empty value here are
+                              almost certainly wrong.
+                              More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names
+                            type: string
+                          optional:
+                            description: Specify whether the Secret or its key must
+                              be defined
+                            type: boolean
+                        required:
+                        - key
+                        type: object
+                        x-kubernetes-map-type: atomic
+                        x-kubernetes-validations:
+                        - message: tokenSecretRef.name must be set
+                          rule: has(self.name) && size(self.name) > 0
+                    required:
+                    - id
+                    type: object
+                required:
+                - huggingFace
+                type: object
+              replicas:
+                default: 1
+                description: |-
+                  replicas is the number of serving pods. Set it to 0 to scale the model
+                  down without deleting it. Defaults to 1.
+                format: int32
+                minimum: 0
+                type: integer
+            required:
+            - accelerator
+            - model
             type: object
           status:
             description: status defines the observed state of ModelDeployment
             properties:
               conditions:
                 description: |-
-                  conditions represent the current state of the ModelDeployment resource.
-                  Each condition has a unique type and reflects the status of a specific aspect of the resource.
-
-                  Standard condition types include:
-                  - "Available": the resource is fully functional
-                  - "Progressing": the resource is being created or updated
-                  - "Degraded": the resource failed to reach or maintain its desired state
+                  conditions represent the current state of the ModelDeployment:
+                  - "Available": enough replicas are ready to serve requests
+                  - "Progressing": a rollout or model load is underway
+                  - "Degraded": something needs attention, such as no GPU capacity
 
                   The status of each condition is one of True, False, or Unknown.
                 items:
@@ -120,6 +259,22 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              endpoint:
+                description: |-
+                  endpoint is the in-cluster base URL of the OpenAI-compatible API, for
+                  example http://qwen-small.default.svc.cluster.local:8000.
+                type: string
+              observedGeneration:
+                description: |-
+                  observedGeneration is the metadata.generation this status describes.
+                  When it is lower than metadata.generation, the controller has not yet
+                  acted on the latest spec.
+                format: int64
+                type: integer
+              readyReplicas:
+                description: readyReplicas is the number of pods ready to serve requests.
+                format: int32
+                type: integer
             type: object
         required:
         - spec
